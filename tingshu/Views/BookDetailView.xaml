@@ -86,6 +86,13 @@
                             </TextBlock>
                         </StackPanel>
                     </Button>
+                    <Button Style="{StaticResource Btn.Secondary}" Padding="16,8" Margin="0,0,10,8"
+                            Click="BatchDownload_Click" IsEnabled="{Binding CanBatchDownload}" c:Ui.CornerRadius="18">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE896;" FontFamily="{StaticResource F.Icons}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="批量下载"/>
+                        </StackPanel>
+                    </Button>
                     <Button Style="{StaticResource Btn.Icon}" Content="&#xE8CB;" Margin="0,0,4,8" ToolTip="章节倒序" Command="{Binding ToggleReverseCommand}"/>
                     <Button Style="{StaticResource Btn.Icon}" Content="&#xE721;" Margin="0,0,4,8" ToolTip="在其它源中搜索这本书" Command="{Binding SearchOtherSourcesCommand}"/>                    <ToggleButton x:Name="SettingsToggle" Style="{StaticResource Toggle.Icon}" Content="&#xE713;" Margin="0,0,4,8" ToolTip="跳过片头片尾"/>
                     <Popup IsOpen="{Binding IsChecked, ElementName=SettingsToggle}" PlacementTarget="{Binding ElementName=SettingsToggle}" Placement="Bottom"
@@ -129,6 +136,9 @@
                         <TextBlock Text="{Binding LoadingInfo}" Style="{StaticResource T.Caption}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding Error}" Style="{StaticResource T.Caption}" Foreground="{DynamicResource B.Danger}" VerticalAlignment="Center"
                                    Margin="12,0,0,0" ToolTip="{Binding Error}" Visibility="{Binding ShowErrorOverlay, Converter={StaticResource BoolToVisInv}}"/>
+                        <TextBlock Text="{Binding DownloadInfo}" Style="{StaticResource T.Caption}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        <Button Content="取消" Style="{StaticResource Btn.Secondary}" Padding="8,3" Margin="8,0,0,0"
+                                Command="{Binding CancelDownloadCommand}" Visibility="{Binding IsDownloading, Converter={StaticResource BoolToVis}}"/>
                     </StackPanel>
                 </DockPanel>
 

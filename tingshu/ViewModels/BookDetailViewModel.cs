@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,6 +14,7 @@ public sealed partial class BookDetailViewModel : ObservableObject, IDisposable
 {
     private readonly CancellationTokenSource _cts = new();
     private List<Episode> _all = new();
+    private CancellationTokenSource? _downloadCts;
 
     public BookDetailViewModel(Book book)
     {
@@ -36,11 +39,14 @@ public sealed partial class BookDetailViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isLoading = true;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowErrorOverlay))] private string? _error;
     [ObservableProperty] private string? _loadingInfo;
+    [ObservableProperty] private string? _downloadInfo;
+    [ObservableProperty] private bool _isDownloading;
     [ObservableProperty] private string _filter = "";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowErrorOverlay))] private int _episodeCount;
 
     /// <summary>没有任何章节时才用大块区域显示错误，否则在标题旁显示</summary>
     public bool ShowErrorOverlay => !string.IsNullOrEmpty(Error) && EpisodeCount == 0;
+    public bool CanBatchDownload => Entry != null && !IsLoading && !IsDownloading && _all.Count > 0;
 
     public string PlayButtonText => !string.IsNullOrEmpty(Record.EpisodeUrl) ? "继续播放" : "开始播放";
     public string? ResumeHint => !string.IsNullOrEmpty(Record.EpisodeTitle) ? $"上次听到：{Record.EpisodeTitle}" : null;
@@ -65,6 +71,7 @@ public sealed partial class BookDetailViewModel : ObservableObject, IDisposable
         }
 
         IsLoading = true;
+        OnPropertyChanged(nameof(CanBatchDownload));
         Error = null;
         var cachedEpisodes = LibraryStore.LoadEpisodes(Record.SourceId, Record.BookUrl);
         if (cachedEpisodes is { Count: > 0 }) SetEpisodes(cachedEpisodes, false);
@@ -117,6 +124,7 @@ public sealed partial class BookDetailViewModel : ObservableObject, IDisposable
         {
             IsLoading = false;
             LoadingInfo = null;
+            OnPropertyChanged(nameof(CanBatchDownload));
         }
     }
 
@@ -125,6 +133,7 @@ public sealed partial class BookDetailViewModel : ObservableObject, IDisposable
         _all = list;
         EpisodeCount = list.Count;
         Record.EpisodeCount = list.Count;
+        OnPropertyChanged(nameof(CanBatchDownload));
         if (save && (Record.IsFavorite || Record.LastPlayed != null))
             LibraryStore.SaveEpisodes(Record.SourceId, Record.BookUrl, list);
         // 正在播放这本书时，同步最新章节列表
@@ -212,9 +221,125 @@ public sealed partial class BookDetailViewModel : ObservableObject, IDisposable
 
     public void SaveBookSettings() => LibraryStore.Instance.Save();
 
+    public async Task DownloadAllAsync(string folder)
+    {
+        if (!CanBatchDownload) return;
+        if (Entry == null)
+        {
+            DownloadInfo = "这本书的来源插件已被删除或禁用";
+            return;
+        }
+
+        var episodes = _all.ToList();
+        _downloadCts = new CancellationTokenSource();
+        var token = _downloadCts.Token;
+        IsDownloading = true;
+        OnPropertyChanged(nameof(CanBatchDownload));
+        var completed = 0;
+        var failures = new List<string>();
+        try
+        {
+            Directory.CreateDirectory(folder);
+            for (var i = 0; i < episodes.Count; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var episode = episodes[i];
+                DownloadInfo = $"正在下载 {i + 1}/{episodes.Count}：{episode.Title}";
+                string? path = null;
+                try
+                {
+                    var (url, headers) = await AudioResolver.ResolveAsync(Entry, episode, token);
+                    using var response = await HttpService.SendAsync(url, new RequestOptions { Headers = headers?.ToDictionary(p => p.Key, p => p.Value) }, token,
+                        HttpCompletionOption.ResponseHeadersRead);
+                    if (!response.IsSuccessStatusCode)
+                        throw new HttpRequestException($"HTTP {(int)response.StatusCode} {response.ReasonPhrase}");
+
+                    var extension = GetAudioExtension(url, response.Content.Headers.ContentType?.MediaType);
+                    path = CreateDownloadPath(folder, i + 1, episode.Title, extension);
+                    await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                        81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                    await using var input = await response.Content.ReadAsStreamAsync(token);
+                    await input.CopyToAsync(output, token);
+                    completed++;
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    if (path != null && File.Exists(path)) File.Delete(path);
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    if (path != null && File.Exists(path)) File.Delete(path);
+                    Logger.Error($"批量下载失败：{Record.Title} / {episode.Title}", ex);
+                    failures.Add(episode.Title);
+                }
+            }
+
+            DownloadInfo = failures.Count == 0
+                ? $"下载完成：{completed}/{episodes.Count} 集"
+                : $"下载完成：{completed}/{episodes.Count} 集，{failures.Count} 集失败";
+            MainViewModel.Instance.ShowToast(DownloadInfo);
+            if (failures.Count > 0)
+                MessageBox.Show(Application.Current.MainWindow,
+                    $"以下章节下载失败：\n{string.Join("\n", failures.Take(20))}" +
+                    (failures.Count > 20 ? $"\n……等共 {failures.Count} 集" : ""),
+                    "批量下载", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            DownloadInfo = $"已取消：已下载 {completed}/{episodes.Count} 集";
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"批量下载失败：{Record.Title}", ex);
+            DownloadInfo = "批量下载失败：" + ex.Message;
+            MainViewModel.Instance.ShowToast(DownloadInfo);
+        }
+        finally
+        {
+            IsDownloading = false;
+            _downloadCts.Dispose();
+            _downloadCts = null;
+            OnPropertyChanged(nameof(CanBatchDownload));
+        }
+    }
+
+    [RelayCommand]
+    private void CancelDownload() => _downloadCts?.Cancel();
+
+    private static string CreateDownloadPath(string folder, int index, string title, string extension)
+    {
+        var invalid = Path.GetInvalidFileNameChars().ToHashSet();
+        var safeTitle = new string(title.Select(c => invalid.Contains(c) || char.IsControl(c) ? '_' : c).ToArray())
+            .Trim().TrimEnd('.');
+        if (string.IsNullOrWhiteSpace(safeTitle)) safeTitle = "章节";
+        if (safeTitle.Length > 120) safeTitle = safeTitle[..120];
+        return Path.Combine(folder, $"{index:D4} - {safeTitle}{extension}");
+    }
+
+    private static string GetAudioExtension(string url, string? mediaType)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            var extension = Path.GetExtension(uri.AbsolutePath);
+            if (extension.Length is > 1 and <= 8) return extension;
+        }
+        return mediaType?.ToLowerInvariant() switch
+        {
+            "audio/mpeg" or "audio/mp3" => ".mp3",
+            "audio/mp4" or "audio/m4a" => ".m4a",
+            "audio/aac" => ".aac",
+            "audio/ogg" or "audio/opus" => ".ogg",
+            "audio/wav" or "audio/wave" => ".wav",
+            "audio/flac" => ".flac",
+            _ => ".mp3",
+        };
+    }
+
     public void Dispose()
     {
         SourceHost.ProgressReported -= OnProgress;
+        _downloadCts?.Cancel();
         _cts.Cancel();
     }
 }

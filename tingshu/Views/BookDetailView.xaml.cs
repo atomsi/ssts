@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Microsoft.Win32;
 using tingshu.ViewModels;
 
 namespace tingshu.Views;
@@ -27,6 +28,14 @@ public partial class BookDetailView : UserControl
     }
 
     private void Locate_Click(object sender, RoutedEventArgs e) => Locate();
+
+    private async void BatchDownload_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not BookDetailViewModel vm) return;
+        var dialog = new OpenFolderDialog { Title = "选择批量下载文件夹" };
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true)
+            await vm.DownloadAllAsync(dialog.FolderName);
+    }
 
     private void Locate()
     {

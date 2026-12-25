@@ -5,15 +5,15 @@
 
 > **安卓版和 iOS 版**在这里下载：[whykang/ssts--Android](https://github.com/whykang/ssts--Android)（插件和电脑版通用）
 
-## 下载（6.0）
+## 下载（Windows 6.1 / Mac 6.0）
 
-Windows 和 Mac 最新版本：**v6.0**（[6.0 发布页](https://github.com/whykang/ssts/releases/tag/v6.0) · [历史版本](https://github.com/whykang/ssts/releases)）
+Windows 最新版本：**v6.1.0**；Mac 最新版本：**v6.0**（[Windows 6.1.0 发布页](https://github.com/atomsi/ssts/releases/tag/v6.1.0) · [Mac 6.0 发布页](https://github.com/whykang/ssts/releases/tag/v6.0) · [历史版本](https://github.com/atomsi/ssts/releases)）
 
 | 文件 | 适用平台 |
 | --- | --- |
-| [ssts-6.0.0-win-x64.zip](https://github.com/whykang/ssts/releases/download/v6.0/ssts-6.0.0-win-x64.zip) | Windows x64：常见 Intel / AMD 64 位电脑 |
-| [ssts-6.0.0-win-x86.zip](https://github.com/whykang/ssts/releases/download/v6.0/ssts-6.0.0-win-x86.zip) | Windows x86：32 位电脑 |
-| [ssts-6.0.0-win-arm64.zip](https://github.com/whykang/ssts/releases/download/v6.0/ssts-6.0.0-win-arm64.zip) | Windows ARM64：ARM 电脑 |
+| [ssts-6.1.0-win-x64.zip](https://github.com/atomsi/ssts/releases/download/v6.1.0/ssts-6.1.0-win-x64.zip) | Windows x64：常见 Intel / AMD 64 位电脑 |
+| [ssts-6.1.0-win-x86.zip](https://github.com/atomsi/ssts/releases/download/v6.1.0/ssts-6.1.0-win-x86.zip) | Windows x86：32 位电脑 |
+| [ssts-6.1.0-win-arm64.zip](https://github.com/atomsi/ssts/releases/download/v6.1.0/ssts-6.1.0-win-arm64.zip) | Windows ARM64：ARM 电脑 |
 | [ssts-mac-6.0.dmg](https://github.com/whykang/ssts/releases/download/v6.0/ssts-mac-6.0.dmg) | Mac 通用版：Apple 芯片和 Intel，macOS 14.6 及以上 |
 
 1. **Windows**：按电脑架构下载 ZIP，解压后运行“随身听书.exe”，无需另装 .NET。
@@ -38,11 +38,12 @@ https://gitee.com/whykan/ssxz/raw/master/Sources-v5.6.zip
 https://gitee.com/whykan/ssxz/raw/master/ebook.zip
 ```
 
-## 近期更新（6.0）
+## 近期更新（Windows 6.1 / Mac 6.0）
 
 ### Windows
 
-- 提供 **x64 / x86 / ARM64** 三个 6.0 独立部署安装包，自带运行时，解压后运行。
+- 新增**整本书批量下载**：详情页选择文件夹后下载全部章节，显示进度并可取消。
+- 提供 **x64 / x86 / ARM64** 三个 6.1.0 独立部署安装包，自带运行时，解压后运行。
 
 ### Mac
 
