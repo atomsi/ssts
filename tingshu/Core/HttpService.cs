@@ -115,7 +115,7 @@ public static partial class HttpService
     {
         using var response = await SendAsync(url, options, ct);
         if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException($"HTTP {(int)response.StatusCode} {response.ReasonPhrase}：{url}");
+            throw new HttpRequestException($"HTTP {(int)response.StatusCode} {response.ReasonPhrase}：{url}", null, response.StatusCode);
         var bytes = await response.Content.ReadAsByteArrayAsync(ct);
         var charset = options?.Encoding ?? response.Content.Headers.ContentType?.CharSet;
         return Decode(bytes, charset);

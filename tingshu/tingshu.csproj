@@ -9,7 +9,7 @@
     <AssemblyName>TingShu</AssemblyName>
     <RootNamespace>tingshu</RootNamespace>
     <Product>随身听书</Product>
-    <Version>1.0.0</Version>
+    <Version>6.1.1</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
+    <PackageReference Include="Jint" Version="4.2.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2651.64" />
   </ItemGroup>
 

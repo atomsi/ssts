@@ -62,7 +62,7 @@ public sealed partial class PluginsViewModel : ObservableObject, IPageActivated
         var dialog = new OpenFileDialog
         {
             Title = "导入插件",
-            Filter = "DLL 插件 (*.dll;*.zip)|*.dll;*.zip",
+            Filter = "插件包 (*.zip;*.dll)|*.zip;*.dll",
             Multiselect = true,
         };
         if (dialog.ShowDialog() != true) return;

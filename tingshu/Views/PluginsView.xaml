@@ -159,11 +159,11 @@
                 <StackPanel>
                     <TextBlock Text="如何添加更多源？" Style="{StaticResource T.Subtitle}"/>
                     <TextBlock Style="{StaticResource T.Secondary}" TextWrapping="Wrap" LineHeight="22" Margin="0,8,0,0">
-                        <Run Text="• 程序本身不带任何源，所有源都来自导入的 DLL 插件，一个插件可以包含多个源。"/>
+                        <Run Text="• 程序本身不带任何源；可导入 DLL 插件或包含 manifest.json 与 JavaScript 的 ZIP 插件包。"/>
                         <LineBreak/>
-                        <Run Text="• DLL 插件：引用 TingShu.Sdk，继承 SourceBase 编写 C# 代码，详见开发文档。"/>
+                        <Run Text="• JS 插件支持搜索、分类、详情、普通音频解析与源设置；电子书 EPUB / 朗读扩展暂不支持。"/>
                         <LineBreak/>
-                        <Run Text="• 插件包（.zip）：DLL 及其依赖打包在一起。"/>
+                        <Run Text="• DLL 插件需引用 TingShu.Sdk；DLL 及依赖也可打包成 ZIP。详见开发文档。"/>
                         <LineBreak/>
                         <Run Text="插件目录："/><Run Text="{Binding UserPluginsDir, Mode=OneWay}" Foreground="{DynamicResource B.Accent}"/>
                     </TextBlock>

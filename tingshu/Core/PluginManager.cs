@@ -28,11 +28,11 @@ public partial class SourceEntry : ObservableObject
 
     public string Id => Source.Id;
     public string Name => Source.Name;
-    /// <summary>所在插件的名字（DLL 文件名）</summary>
+    /// <summary>所在插件的名字</summary>
     public string PluginName => Path.GetFileNameWithoutExtension(FilePath);
     public string Initial => string.IsNullOrEmpty(Name) ? "?" : Name[..1];
     public bool CanLogin => Source is ILoginSource login && !string.IsNullOrEmpty(login.LoginUrl);
-    public bool CanConfigure => Source is IConfigurableSource;
+    public bool CanConfigure => Source is IConfigurableSource config && config.GetConfigItems().Count > 0;
 
     [ObservableProperty] private bool _isEnabled;
 
@@ -57,7 +57,7 @@ public partial class SourceEntry : ObservableObject
 public record PluginLoadError(string FilePath, string Message);
 
 /// <summary>
-/// 插件加载：只支持 DLL 插件（继承 SourceBase 的 .NET 程序集）。
+/// 插件加载：支持 DLL 程序集和带 manifest.json / JavaScript 的脚本插件包。
 /// 程序本身不带任何源，全部来自用户导入到数据目录 plugins 下的插件：
 /// plugins/&lt;名字&gt;/&lt;名字&gt;.dll 或 plugins/*.dll。
 /// </summary>
@@ -101,9 +101,14 @@ public sealed class PluginManager
     {
         var result = new List<SourceEntry>();
         // DLL：根目录下的 dll + 子目录中与目录同名的 dll（其余 dll 视为依赖）
+        if (File.Exists(Path.Combine(dir, "manifest.json")) || Directory.GetFiles(dir, "*.js", SearchOption.TopDirectoryOnly).Length > 0)
+            result.AddRange(LoadScriptPlugin(dir));
+
         var dlls = Directory.GetFiles(dir, "*.dll", SearchOption.TopDirectoryOnly).ToList();
         foreach (var sub in Directory.GetDirectories(dir))
         {
+            if (File.Exists(Path.Combine(sub, "manifest.json")) || Directory.GetFiles(sub, "*.js", SearchOption.TopDirectoryOnly).Length > 0)
+                result.AddRange(LoadScriptPlugin(sub));
             var main = Path.Combine(sub, Path.GetFileName(sub) + ".dll");
             if (File.Exists(main)) dlls.Add(main);
         }
@@ -113,6 +118,29 @@ public sealed class PluginManager
             result.AddRange(LoadDll(dll));
         }
         return result;
+    }
+
+    private IEnumerable<SourceEntry> LoadScriptPlugin(string directory)
+    {
+        var list = new List<SourceEntry>();
+        try
+        {
+            var plugin = new ScriptPlugin(directory);
+            foreach (var sourceValue in plugin.Sources)
+            {
+                var source = plugin.HasFunction(sourceValue, "searchVerificationUrl")
+                    ? new VerifiedScriptSource(plugin, sourceValue)
+                    : new ScriptSource(plugin, sourceValue);
+                source.Initialize(new SourceHost(source.Id, source.Name));
+                list.Add(new SourceEntry(source, directory, plugin.Version, plugin.Author));
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"加载脚本插件 {directory} 失败", ex);
+            Errors.Add(new PluginLoadError(directory, ex.Message));
+        }
+        return list;
     }
 
     private IEnumerable<SourceEntry> LoadDll(string path)
@@ -178,21 +206,27 @@ public sealed class PluginManager
                 File.Copy(file, dllTarget, true);
                 return dllTarget;
             case ".zip":
-                var zipDir = Path.Combine(AppPaths.UserPluginsDir, name);
+                var pluginsRoot = Path.GetFullPath(AppPaths.UserPluginsDir);
+                var zipDir = Path.GetFullPath(Path.Combine(pluginsRoot, name));
                 using (var zip = ZipFile.OpenRead(file))
                 {
                     // zip 里只有一个顶层目录时，去掉这一层
-                    var roots = zip.Entries.Select(e => e.FullName.Split('/', '\\')[0]).Distinct().ToList();
-                    var strip = roots.Count == 1 && zip.Entries.Any(e => e.FullName.Contains('/')) ? roots[0] + "/" : "";
-                    if (strip.Length > 0) zipDir = Path.Combine(AppPaths.UserPluginsDir, roots[0]);
+                    var paths = zip.Entries.Select(e => e.FullName.Replace('\\', '/')).ToList();
+                    var roots = paths.Select(path => path.Split('/')[0]).Distinct().ToList();
+                    var strip = roots.Count == 1 && paths.Any(path => path.Contains('/')) ? roots[0] + "/" : "";
+                    if (strip.Length > 0) zipDir = Path.GetFullPath(Path.Combine(pluginsRoot, roots[0]));
+                    if (!zipDir.StartsWith(pluginsRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("插件包目录无效");
                     Directory.CreateDirectory(zipDir);
-                    foreach (var e in zip.Entries)
+                    for (var i = 0; i < zip.Entries.Count; i++)
                     {
+                        var e = zip.Entries[i];
                         if (string.IsNullOrEmpty(e.Name)) continue;
-                        var rel = e.FullName.Replace('\\', '/');
+                        var rel = paths[i];
                         if (strip.Length > 0 && rel.StartsWith(strip)) rel = rel[strip.Length..];
-                        var target = Path.GetFullPath(Path.Combine(zipDir, rel));
-                        if (!target.StartsWith(Path.GetFullPath(zipDir), StringComparison.OrdinalIgnoreCase)) continue; // zip slip
+                        var root = Path.GetFullPath(zipDir);
+                        var target = Path.GetFullPath(Path.Combine(root, rel));
+                        if (!target.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
                         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                         e.ExtractToFile(target, true);
                     }
@@ -226,13 +260,13 @@ public sealed class PluginManager
 
     public void Delete(SourceEntry entry)
     {
-        // 标记后在下次启动时删除（一个 DLL 包含多个源时，删除其中任意一个即删除整个插件）
+        // 标记后在下次启动时删除；一个插件包含多个源时，删除其中任意一个即删除整个插件。
         File.WriteAllText(entry.FilePath + ".delete", "");
         _entries.RemoveAll(e => e.FilePath == entry.FilePath);
         NotifyChanged();
     }
 
-    /// <summary>启动时清理标记删除的 DLL</summary>
+    /// <summary>启动时清理标记删除的插件文件或目录</summary>
     public static void CleanupPendingDeletes()
     {
         try
@@ -240,6 +274,12 @@ public sealed class PluginManager
             foreach (var marker in Directory.GetFiles(AppPaths.UserPluginsDir, "*.delete", SearchOption.AllDirectories))
             {
                 var dll = marker[..^".delete".Length];
+                if (Directory.Exists(dll))
+                {
+                    Directory.Delete(dll, true);
+                    File.Delete(marker);
+                    continue;
+                }
                 var dir = Path.GetDirectoryName(dll)!;
                 if (Path.GetFileName(dir) == Path.GetFileNameWithoutExtension(dll) && dir != AppPaths.UserPluginsDir)
                     Directory.Delete(dir, true);

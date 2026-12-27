@@ -69,13 +69,13 @@ public sealed class WebViewService
 
     /// <summary>加载页面并反复执行脚本，直到 parse 返回非空结果</summary>
     public Task<string> RenderAsync(string url, bool desktop, string? script, Func<string, string?>? parse,
-        TimeSpan timeout, CancellationToken ct) => OnUi(async () =>
+        TimeSpan timeout, CancellationToken ct, bool nativeUA = false) => OnUi(async () =>
     {
         await _gate.WaitAsync(ct);
         try
         {
             var core = await GetWebViewAsync();
-            core.Settings.UserAgent = HttpService.UserAgent(desktop);
+            core.Settings.UserAgent = nativeUA ? "" : HttpService.UserAgent(desktop);
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(timeout);
 
@@ -116,13 +116,13 @@ public sealed class WebViewService
 
     /// <summary>打开页面，嗅探第一个音频请求</summary>
     public Task<string> SniffAsync(string url, bool desktop, Func<string, bool>? validate, TimeSpan timeout, CancellationToken ct,
-        string? trigger = null) => OnUi(async () =>
+        string? trigger = null, bool nativeUA = false) => OnUi(async () =>
     {
         await _gate.WaitAsync(ct);
         try
         {
             var core = await GetWebViewAsync();
-            core.Settings.UserAgent = HttpService.UserAgent(desktop);
+            core.Settings.UserAgent = nativeUA ? "" : HttpService.UserAgent(desktop);
             var found = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             bool Accept(string u)
@@ -192,6 +192,29 @@ public sealed class WebViewService
         var cookies = await GetCookieListAsync(url);
         return string.Join("; ", cookies.Select(c => $"{c.Name}={c.Value}"));
     }
+
+    public Task<string> GetUserAgentAsync() => OnUi(async () =>
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var core = await GetWebViewAsync();
+            var configured = core.Settings.UserAgent;
+            try
+            {
+                core.Settings.UserAgent = "";
+                return DecodeScriptResult(await core.ExecuteScriptAsync("navigator.userAgent"));
+            }
+            finally
+            {
+                core.Settings.UserAgent = configured;
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    });
 
     /// <summary>读取 WebView 中某个地址可用的 Cookie（含域名和路径）</summary>
     public async Task<IReadOnlyList<System.Net.Cookie>> GetCookieListAsync(string url)
