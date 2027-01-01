@@ -114,8 +114,10 @@ public sealed class AudioProxy
 
                 var response = await HttpService.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
                 var contentType = response.Content.Headers.ContentType?.ToString();
-                if (string.IsNullOrEmpty(contentType) || contentType.StartsWith("application/octet-stream") || contentType.StartsWith("text/"))
-                    contentType = GuessContentType(target.Url) ?? contentType ?? "audio/mpeg";
+                if (string.IsNullOrWhiteSpace(contentType) ||
+                    contentType.StartsWith("application/octet-stream", StringComparison.OrdinalIgnoreCase) ||
+                    contentType.StartsWith("text/", StringComparison.OrdinalIgnoreCase))
+                    contentType = GuessContentType(target.Url) ?? "audio/mpeg";
                 var length = response.Content.Headers.ContentLength;
 
                 // 服务器不支持 Range（返回 200 且未声明 Accept-Ranges）：转为后台整文件下载

@@ -9,7 +9,7 @@
     <AssemblyName>TingShu</AssemblyName>
     <RootNamespace>tingshu</RootNamespace>
     <Product>随身听书</Product>
-    <Version>6.1.1</Version>
+    <Version>6.1.2</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
