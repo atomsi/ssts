@@ -113,11 +113,10 @@ public sealed class AudioProxy
                 }
 
                 var response = await HttpService.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-                var contentType = response.Content.Headers.ContentType?.ToString();
-                if (string.IsNullOrWhiteSpace(contentType) ||
-                    contentType.StartsWith("application/octet-stream", StringComparison.OrdinalIgnoreCase) ||
-                    contentType.StartsWith("text/", StringComparison.OrdinalIgnoreCase))
-                    contentType = GuessContentType(target.Url) ?? "audio/mpeg";
+                var contentType = NormalizeContentType(
+                    response.Content.Headers.ContentType?.MediaType,
+                    response.Content.Headers.ContentType?.CharSet,
+                    target.Url);
                 var length = response.Content.Headers.ContentLength;
 
                 // 服务器不支持 Range（返回 200 且未声明 Accept-Ranges）：转为后台整文件下载
@@ -221,6 +220,26 @@ public sealed class AudioProxy
             foreach (var f in Directory.GetFiles(_cacheDir, "*.tmp")) File.Delete(f);
         }
         catch { }
+    }
+
+    private static string NormalizeContentType(string? mediaType, string? charSet, string url)
+    {
+        if (!string.IsNullOrWhiteSpace(mediaType))
+        {
+            var normalized = mediaType.Trim();
+            if (!normalized.StartsWith("text/", StringComparison.OrdinalIgnoreCase) &&
+                !normalized.Equals("application/octet-stream", StringComparison.OrdinalIgnoreCase) &&
+                !normalized.Equals("application/binary", StringComparison.OrdinalIgnoreCase) &&
+                !normalized.Equals("application/download", StringComparison.OrdinalIgnoreCase) &&
+                !normalized.Equals("binary/octet-stream", StringComparison.OrdinalIgnoreCase))
+            {
+                return string.IsNullOrWhiteSpace(charSet)
+                    ? normalized
+                    : $"{normalized}; charset={charSet}";
+            }
+        }
+
+        return GuessContentType(url) ?? "audio/mpeg";
     }
 
     private static string? GuessContentType(string url)
